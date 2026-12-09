@@ -8,7 +8,8 @@ const sessionKey = 'endlessScroll.adminSession';
 function setMessage(el, text) { el.textContent = text; }
 function safeEmail(value) { return value.trim().toLowerCase(); }
 async function requestCode(email) {
-  const res = await fetch(`${auth}/otp`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, create_user: true }) });
+  const redirectTo = new URL('./admin.html', location.href).href;
+  const res = await fetch(`${auth}/otp?redirect_to=${encodeURIComponent(redirectTo)}`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, create_user: true }) });
   if (!res.ok) throw new Error('No sign-in code could be sent. Use the approved Supabase account email.');
 }
 async function verifyCode(email, token) {
@@ -125,4 +126,18 @@ document.querySelector('#export-csv').addEventListener('click', () => {
   const blob = new Blob([[columns, ...rows].map(r => r.map(csvEscape).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `endless-scroll-${activeTab}.csv`; a.click(); URL.revokeObjectURL(a.href);
 });
-try { session = JSON.parse(localStorage.getItem(sessionKey) || 'null'); if (session) loadDashboard(); } catch { signOut(); }
+function acceptEmailLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const accessToken = params.get('access_token'), refreshToken = params.get('refresh_token');
+  if (!accessToken || !refreshToken) return false;
+  const expiresAt = Number(params.get('expires_at')) * 1000 || Date.now() + Number(params.get('expires_in') || 3600) * 1000;
+  session = { access_token: accessToken, refresh_token: refreshToken, expires_at: expiresAt };
+  localStorage.setItem(sessionKey, JSON.stringify(session));
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  return true;
+}
+try {
+  const fromEmailLink = acceptEmailLink();
+  if (!fromEmailLink) session = JSON.parse(localStorage.getItem(sessionKey) || 'null');
+  if (session) loadDashboard();
+} catch { signOut(); }
