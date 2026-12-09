@@ -8,7 +8,7 @@ const sessionKey = 'endlessScroll.adminSession';
 function setMessage(el, text) { el.textContent = text; }
 function safeEmail(value) { return value.trim().toLowerCase(); }
 async function requestCode(email) {
-  const res = await fetch(`${auth}/otp`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, create_user: false }) });
+  const res = await fetch(`${auth}/otp`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, create_user: true }) });
   if (!res.ok) throw new Error('No sign-in code could be sent. Use the approved Supabase account email.');
 }
 async function verifyCode(email, token) {
