@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#f3efe8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://qropxapupftrkhetrpwv.supabase.co; upgrade-insecure-requests">
+  <title>Private dashboard — Ayush Ranjan</title>
+  <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="admin.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body class="admin-body">
+  <header class="masthead admin-masthead"><a class="wordmark" href="index.html">AR<span> / </span>BOOKS</a><span>PRIVATE DASHBOARD</span><button id="logout" type="button" hidden>Sign out</button></header>
+  <main class="admin-main">
+    <section id="login-panel" class="admin-login"><p class="eyebrow">AYUSH RANJAN · OWNER ACCESS</p><h1>Dashboard sign in</h1><p>Enter your Supabase account email to receive a one-time code. Only the approved owner account can view records.</p><form id="request-code"><label>Email<input id="admin-email" type="email" required autocomplete="email" maxlength="254"></label><button class="button dark" type="submit">Send sign-in code</button></form><form id="verify-code" hidden><label>One-time code<input id="admin-code" inputmode="numeric" required autocomplete="one-time-code" maxlength="8"></label><button class="button dark" type="submit">Open dashboard</button></form><p id="login-message" class="admin-message" aria-live="polite"></p></section>
+    <section id="dashboard" hidden>
+      <div class="admin-title"><div><p class="eyebrow">PRIVATE · ACTUAL SUPABASE RECORDS</p><h1>Reading & visits</h1></div><button id="export-csv" class="button dark" type="button">Export CSV</button></div>
+      <nav class="admin-tabs"><button class="active" data-panel="visitors" type="button">Website visitors</button><button data-panel="readers" type="button">Book readers</button></nav>
+      <section id="visitors-panel" class="admin-panel"><h2>Website Visitors</h2><p class="panel-note">Approximate location is unavailable because no geolocation service is connected; no precise location is collected.</p><div class="stats-grid"><article><span>Total visitors</span><strong id="total-visitors">—</strong></article><article><span>Page views</span><strong id="total-views">—</strong></article><article><span>Today</span><strong id="today-views">—</strong></article><article><span>This month</span><strong id="month-views">—</strong></article></div><div class="filter-row"><label>From<input id="visitor-from" type="date"></label><label>To<input id="visitor-to" type="date"></label><label>Search page<input id="visitor-search" type="search" placeholder="/ or #read"></label><button id="filter-visitors" type="button">Apply</button></div><h3>Most visited pages</h3><div class="table-scroll"><table><thead><tr><th>Page</th><th>Views</th></tr></thead><tbody id="popular-pages"></tbody></table></div><h3>Recent visits</h3><div class="table-scroll"><table><thead><tr><th>Page</th><th>Date & time</th><th>Device</th><th>Browser</th></tr></thead><tbody id="visitor-rows"></tbody></table></div></section>
+      <section id="readers-panel" class="admin-panel" hidden><h2>Book Readers</h2><p class="panel-note">Names are recorded only after a reader enters them and agrees to the notice. Reading duration is approximate; PDF page numbers are not tracked.</p><div class="stats-grid"><article><span>Unique readers</span><strong id="unique-readers">—</strong></article><article><span>Sessions</span><strong id="reader-sessions">—</strong></article><article><span>Started today</span><strong id="today-readers">—</strong></article><article><span>Average duration</span><strong id="average-duration">—</strong></article></div><div class="filter-row"><label>From<input id="reader-from" type="date"></label><label>To<input id="reader-to" type="date"></label><label>Search name<input id="reader-search" type="search" placeholder="Reader name"></label><button id="filter-readers" type="button">Apply</button></div><div class="table-scroll"><table><thead><tr><th>Reader</th><th>Book</th><th>Started</th><th>Last activity</th><th>Approx. duration</th></tr></thead><tbody id="reader-rows"></tbody></table></div></section>
+      <p id="dashboard-message" class="admin-message" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
