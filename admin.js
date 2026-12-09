@@ -3,7 +3,7 @@ const root = `${SUPABASE_URL}/rest/v1`, auth = `${SUPABASE_URL}/auth/v1`;
 const keyHeaders = { apikey: SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' };
 const loginPanel = document.querySelector('#login-panel'), dashboard = document.querySelector('#dashboard');
 const loginMessage = document.querySelector('#login-message'), dashboardMessage = document.querySelector('#dashboard-message');
-let session = null, allVisits = [], allReaders = [], activeTab = 'visitors';
+let session = null, allVisits = [], allReaders = [], allOrders = [], activeTab = 'visitors';
 const sessionKey = 'endlessScroll.adminSession';
 function setMessage(el, text) { el.textContent = text; }
 function safeEmail(value) { return value.trim().toLowerCase(); }
@@ -79,21 +79,58 @@ function renderReaders() {
   const tbody = document.querySelector('#reader-rows'); tbody.replaceChildren();
   rows.forEach(r => { const tr = tbody.insertRow(); cell(tr, r.reader_name); cell(tr, r.book_title); cell(tr, timeText(r.started_at)); cell(tr, timeText(r.last_activity_at)); cell(tr, durationText(r.duration_seconds)); });
 }
+function renderOrders() {
+  const tbody = document.querySelector('#order-rows'); tbody.replaceChildren();
+  document.querySelector('#order-count').textContent = allOrders.length.toLocaleString('en-IN');
+  document.querySelector('#pending-payment-count').textContent = allOrders.filter(o => o.payment_method === 'upi' && o.payment_status === 'pending').length.toLocaleString('en-IN');
+  document.querySelector('#cod-order-count').textContent = allOrders.filter(o => o.payment_method === 'cod').length.toLocaleString('en-IN');
+  document.querySelector('#confirmed-order-count').textContent = allOrders.filter(o => ['confirmed','processing','shipped','delivered'].includes(o.order_status)).length.toLocaleString('en-IN');
+  const textCell = (tr, value) => { const td = tr.insertCell(); td.textContent = value == null || value === '' ? '—' : String(value); return td; };
+  const selectCell = (tr, id, field, value, choices) => {
+    const td = tr.insertCell(), select = document.createElement('select');
+    select.dataset.orderId = id; select.dataset.orderField = field; select.setAttribute('aria-label', `${field} for order`);
+    choices.forEach(([v, label]) => { const option = document.createElement('option'); option.value = v; option.textContent = label; select.append(option); });
+    select.value = value; td.append(select);
+  };
+  for (const o of allOrders) {
+    const tr = tbody.insertRow();
+    textCell(tr, `${o.order_no}\n${timeText(o.created_at)}`);
+    textCell(tr, `${o.customer_name}\n${o.phone}${o.email ? `\n${o.email}` : ''}`);
+    textCell(tr, `${o.address}, ${o.city}, ${o.state} ${o.pincode}`);
+    textCell(tr, `${o.quantity} × ₹399\n₹${Number(o.amount).toLocaleString('en-IN')}`);
+    textCell(tr, `${o.payment_method.toUpperCase()}\n${o.utr || (o.payment_method === 'cod' ? 'Pay on delivery' : 'No UTR')}`);
+    selectCell(tr, o.id, 'payment_status', o.payment_status, [['pending','Pending'],['verified','Verified'],['rejected','Rejected'],['not_required','Not required']]);
+    selectCell(tr, o.id, 'order_status', o.order_status, [['new','New order'],['confirmed','Confirmed'],['processing','Processing'],['shipped','Shipped'],['delivered','Delivered'],['cancelled','Cancelled']]);
+  }
+}
+document.querySelector('#order-rows').addEventListener('change', async event => {
+  const control = event.target;
+  if (!(control instanceof HTMLSelectElement) || !control.dataset.orderId || !control.dataset.orderField) return;
+  control.disabled = true;
+  try {
+    const body = { [control.dataset.orderField]: control.value };
+    const res = await adminFetch(`book_orders?id=eq.${encodeURIComponent(control.dataset.orderId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error('Could not save this order update.');
+    const row = allOrders.find(o => o.id === control.dataset.orderId); if (row) Object.assign(row, body);
+    renderOrders(); setMessage(dashboardMessage, 'Order updated.');
+  } catch (e) { setMessage(dashboardMessage, e.message); renderOrders(); }
+});
 async function loadDashboard() {
   setMessage(dashboardMessage, 'Loading saved records…');
   try {
     await confirmAdmin();
-    [allVisits, allReaders] = await Promise.all([
+    [allVisits, allReaders, allOrders] = await Promise.all([
       allRows('page_views', 'visitor_id,page_path,visited_at,device_type,browser_type,country,city', 'visited_at.desc'),
-      allRows('reader_sessions', 'id,reader_name,book_title,started_at,last_activity_at,duration_seconds', 'started_at.desc')
+      allRows('reader_sessions', 'id,reader_name,book_title,started_at,last_activity_at,duration_seconds', 'started_at.desc'),
+      allRows('book_orders', 'id,order_no,customer_name,phone,email,address,city,state,pincode,quantity,amount,payment_method,utr,payment_status,order_status,created_at', 'created_at.desc')
     ]);
     loginPanel.hidden = true; dashboard.hidden = false; document.querySelector('#logout').hidden = false;
-    renderVisitors(); renderReaders(); setMessage(dashboardMessage, '');
+    renderVisitors(); renderReaders(); renderOrders(); setMessage(dashboardMessage, '');
   } catch (e) { setMessage(dashboardMessage, e.message); }
 }
 function signOut() {
   session = null; localStorage.removeItem(sessionKey); dashboard.hidden = true; loginPanel.hidden = false;
-  document.querySelector('#logout').hidden = true; document.querySelector('#verify-code').hidden = true;
+  document.querySelector('#logout').hidden = true;
 }
 document.querySelector('#admin-login').addEventListener('submit', async e => {
   e.preventDefault(); setMessage(loginMessage, 'Checking sign-in…');
@@ -108,13 +145,12 @@ document.querySelector('#filter-readers').addEventListener('click', renderReader
 document.querySelectorAll('.admin-tabs button').forEach(btn => btn.addEventListener('click', () => {
   activeTab = btn.dataset.panel;
   document.querySelectorAll('.admin-tabs button').forEach(b => b.classList.toggle('active', b === btn));
-  document.querySelector('#visitors-panel').hidden = activeTab !== 'visitors';
-  document.querySelector('#readers-panel').hidden = activeTab !== 'readers';
+  for (const panel of ['visitors','readers','orders']) document.querySelector(`#${panel}-panel`).hidden = activeTab !== panel;
 }));
 function csvEscape(v) { return `"${String(v ?? '').replaceAll('"', '""')}"`; }
 document.querySelector('#export-csv').addEventListener('click', () => {
-  const rows = activeTab === 'readers' ? allReaders.map(r => [r.reader_name, r.book_title, r.started_at, r.last_activity_at, r.duration_seconds]) : allVisits.map(r => [r.visitor_id, r.page_path, r.visited_at, r.device_type, r.browser_type, r.country, r.city]);
-  const columns = activeTab === 'readers' ? ['Reader name', 'Book', 'Started at', 'Last activity', 'Approx seconds'] : ['Anonymous visitor ID', 'Page', 'Visited at', 'Device', 'Browser', 'Country', 'City'];
+  const rows = activeTab === 'readers' ? allReaders.map(r => [r.reader_name, r.book_title, r.started_at, r.last_activity_at, r.duration_seconds]) : activeTab === 'orders' ? allOrders.map(o => [o.order_no,o.customer_name,o.phone,o.email,o.address,o.city,o.state,o.pincode,o.quantity,o.amount,o.payment_method,o.utr,o.payment_status,o.order_status,o.created_at]) : allVisits.map(r => [r.visitor_id, r.page_path, r.visited_at, r.device_type, r.browser_type, r.country, r.city]);
+  const columns = activeTab === 'readers' ? ['Reader name', 'Book', 'Started at', 'Last activity', 'Approx seconds'] : activeTab === 'orders' ? ['Order ID','Customer','Phone','Email','Address','City','State','PIN','Quantity','Amount','Payment method','UTR','Payment status','Order status','Created'] : ['Anonymous visitor ID', 'Page', 'Visited at', 'Device', 'Browser', 'Country', 'City'];
   const blob = new Blob([[columns, ...rows].map(r => r.map(csvEscape).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `endless-scroll-${activeTab}.csv`; a.click(); URL.revokeObjectURL(a.href);
 });

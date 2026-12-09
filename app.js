@@ -108,3 +108,59 @@ document.querySelector('#close-reader').addEventListener('click', closeReader);
 viewer.addEventListener('close', () => { if (activeSession) closeReader(); });
 document.addEventListener('visibilitychange', () => { if (activeSession && document.visibilityState === 'hidden') sendSessionUpdate(true); });
 addEventListener('pagehide', () => sendSessionUpdate(true));
+
+// Paperback checkout: COD or UPI intent with a UTR for manual verification.
+const orderDialog = document.querySelector('#order-dialog');
+const orderForm = document.querySelector('#order-form');
+const orderError = orderForm.querySelector('.form-error');
+const qtyInput = orderForm.elements.quantity;
+const paymentRadios = orderForm.querySelectorAll('input[name="payment_method"]');
+function orderQuantity() { return Math.min(5, Math.max(1, Number.parseInt(qtyInput.value, 10) || 1)); }
+function updateOrderTotal() {
+  const amount = orderQuantity() * 399;
+  document.querySelector('#order-total').textContent = `₹${amount.toLocaleString('en-IN')}`;
+  document.querySelector('#upi-amount').textContent = `₹${amount.toLocaleString('en-IN')}`;
+  const payLink = new URL('upi://pay');
+  payLink.search = new URLSearchParams({ pa: '9102575373@fam', pn: 'Ayush Ranjan', tn: 'The Endless Scroll paperback', cu: 'INR', am: String(amount) }).toString();
+  document.querySelector('#upi-pay-link').href = payLink.toString();
+}
+function updatePaymentChoice() {
+  const upi = orderForm.elements.payment_method.value === 'upi';
+  document.querySelector('#upi-instructions').hidden = !upi;
+  document.querySelector('#submit-order').textContent = upi ? 'Submit UPI order for verification' : 'Place COD order';
+  orderForm.elements.utr.required = upi;
+}
+document.querySelector('#start-order').addEventListener('click', () => {
+  orderError.textContent = ''; updateOrderTotal(); updatePaymentChoice(); orderDialog.showModal();
+});
+orderDialog.querySelector('.dialog-close').addEventListener('click', () => orderDialog.close());
+qtyInput.addEventListener('input', updateOrderTotal);
+paymentRadios.forEach(radio => radio.addEventListener('change', updatePaymentChoice));
+orderForm.addEventListener('submit', async event => {
+  event.preventDefault(); orderError.textContent = '';
+  if (!orderForm.reportValidity()) return;
+  const f = orderForm.elements, quantity = orderQuantity(), payment = f.payment_method.value;
+  const name = f.customer_name.value.trim().replace(/\s+/g, ' ');
+  const address = f.address.value.trim().replace(/\s+/g, ' ');
+  const city = f.city.value.trim().replace(/\s+/g, ' '), state = f.state.value.trim().replace(/\s+/g, ' ');
+  const phone = f.phone.value.trim(), pincode = f.pincode.value.trim();
+  const utr = f.utr.value.trim().toUpperCase();
+  if (payment === 'upi' && !/^[A-Z0-9]{6,30}$/.test(utr)) { orderError.textContent = 'Enter the UTR shown by your UPI app after paying.'; return; }
+  const button = document.querySelector('#submit-order'); button.disabled = true;
+  button.textContent = payment === 'cod' ? 'Saving order…' : 'Submitting for verification…';
+  try {
+    const response = await fetch(`${api}/book_orders`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'return=representation' },
+      body: JSON.stringify({ customer_name: name, phone, email: f.email.value.trim() || null, address, city, state, pincode, quantity, amount: quantity * 399, payment_method: payment, utr: payment === 'upi' ? utr : null })
+    });
+    if (!response.ok) throw new Error('Order could not be saved. Please check your details and try again.');
+    const [order] = await response.json();
+    orderDialog.close(); orderForm.reset(); updateOrderTotal(); updatePaymentChoice();
+    alert(payment === 'upi' ? `Order ${order.order_no} submitted. Payment will be confirmed after the UTR is checked.` : `COD order ${order.order_no} placed. Ayush will confirm it before dispatch.`);
+  } catch (error) {
+    orderError.textContent = error.message || 'Could not place the order. Please try again.';
+  } finally {
+    button.disabled = false; updatePaymentChoice();
+  }
+});

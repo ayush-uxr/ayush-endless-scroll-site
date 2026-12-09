@@ -20,3 +20,16 @@
 
 /* Privacy controls and reader dialog */
 .analytics-notice{position:fixed;z-index:30;left:1rem;right:1rem;bottom:1rem;max-width:760px;margin:auto;background:#fffdf8;border:1px solid #30251c;padding:1rem 1.25rem;box-shadow:0 12px 36px #20180f24;display:flex;align-items:center;gap:1.25rem}.analytics-notice[hidden]{display:none}.analytics-notice p{margin:0;line-height:1.45;font-size:.88rem}.analytics-notice div{display:flex;flex-shrink:0;gap:.5rem}.analytics-notice button,.admin-tabs button,.filter-row button{border:1px solid #30251c;background:#fffdf8;color:#30251c;padding:.68rem .85rem;font:inherit;cursor:pointer}.analytics-notice button:first-child{background:#30251c;color:#fff}.privacy-note{max-width:44rem;font-size:.9rem;line-height:1.55;color:#51443a}.consent-line{display:flex!important;align-items:flex-start;gap:.65rem}.consent-line input{width:auto;margin:.2rem 0 0}.form-error{color:#8c2c1d;min-height:1.3em;font-size:.9rem}.reader-viewer-head{height:3.5rem;display:flex;align-items:center;justify-content:space-between;padding:.5rem 1rem;background:#28211d;color:#fff}.reader-viewer-head button{background:transparent;color:#fff;border:1px solid #b9afa5;padding:.5rem .8rem;cursor:pointer}#reader-viewer{width:min(1000px,96vw);height:min(88vh,900px);max-width:none;max-height:none;padding:0;border:1px solid #463c33;background:#f5f0e8}#reader-viewer::backdrop{background:#17120fd9}#book-pdf{display:block;width:100%;height:calc(100% - 3.5rem);border:0}.button{cursor:pointer}
+/* Paperback checkout and payment choices */
+#order-dialog{width:min(560px,96vw);max-width:none;max-height:94vh;padding:0;border:1px solid #8d8175;background:var(--paper)}
+#order-dialog::backdrop{background:#17120fd9}
+#order-dialog .checkout-form{max-height:94vh;overflow:auto}
+.checkout-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.payment-choice{display:flex!important;align-items:center;gap:.55rem}
+.payment-choice input{width:auto!important;min-height:0!important}
+#upi-instructions{padding:.9rem;background:#eae4da;border:1px solid var(--line);font-size:.9rem;line-height:1.5}
+#upi-instructions[hidden]{display:none}
+#upi-instructions .button{display:inline-flex;margin:.25rem 0 .8rem;padding:.7rem 1rem}
+.order-total{font-size:1.1rem;border-top:1px solid var(--line);padding-top:.8rem}
+.order-total span{font-size:.8rem;color:var(--muted)}
+@media(max-width:560px){.checkout-grid{grid-template-columns:1fr}}

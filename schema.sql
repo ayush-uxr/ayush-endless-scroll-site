@@ -11,6 +11,7 @@ revoke all on private.admin_users from public, anon, authenticated;
 create or replace function public.is_current_user_admin()
 returns boolean language sql stable security definer set search_path = private, pg_temp
 as $$ select exists (select 1 from private.admin_users where email = lower(auth.jwt() ->> 'email')); $$;
+
 revoke all on function public.is_current_user_admin() from public, anon;
 grant execute on function public.is_current_user_admin() to authenticated;
 
@@ -61,6 +62,46 @@ create policy "session holder may update activity" on public.reader_sessions for
 drop policy if exists "admin may view reader sessions" on public.reader_sessions;
 create policy "admin may view reader sessions" on public.reader_sessions for select to authenticated
   using (public.is_current_user_admin());
+
+-- Paperback orders. Visitors can submit an order but cannot read or change it.
+create table if not exists public.book_orders (
+  id uuid primary key default gen_random_uuid(),
+  order_no text not null unique default ('ES-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))),
+  customer_name text not null check (length(trim(customer_name)) between 1 and 100),
+  phone text not null check (phone ~ '^[6-9][0-9]{9}$'),
+  email text check (email is null or length(email) <= 254),
+  address text not null check (length(trim(address)) between 8 and 500),
+  city text not null check (length(trim(city)) between 1 and 80),
+  state text not null check (length(trim(state)) between 1 and 80),
+  pincode text not null check (pincode ~ '^[1-9][0-9]{5}$'),
+  quantity integer not null check (quantity between 1 and 5),
+  amount integer not null check (amount = quantity * 399),
+  payment_method text not null check (payment_method in ('cod','upi')),
+  utr text check (utr is null or utr ~ '^[A-Za-z0-9]{6,30}$'),
+  payment_status text not null default 'pending' check (payment_status in ('pending','verified','rejected','not_required')),
+  order_status text not null default 'new' check (order_status in ('new','confirmed','processing','shipped','delivered','cancelled')),
+  created_at timestamptz not null default now(),
+  check ((payment_method = 'upi' and utr is not null) or (payment_method = 'cod' and utr is null))
+);
+create index if not exists book_orders_created_idx on public.book_orders (created_at desc);
+create index if not exists book_orders_status_idx on public.book_orders (order_status, payment_status);
+alter table public.book_orders enable row level security;
+revoke all on public.book_orders from public;
+grant insert (customer_name, phone, email, address, city, state, pincode, quantity, amount, payment_method, utr)
+  on public.book_orders to anon, authenticated;
+grant select, update (payment_status, order_status) on public.book_orders to authenticated;
+drop policy if exists "visitors may submit book orders" on public.book_orders;
+create policy "visitors may submit book orders" on public.book_orders for insert to anon, authenticated
+  with check (length(trim(customer_name)) between 1 and 100 and phone ~ '^[6-9][0-9]{9}$'
+    and length(trim(address)) between 8 and 500 and pincode ~ '^[1-9][0-9]{5}$'
+    and quantity between 1 and 5 and amount = quantity * 399
+    and ((payment_method = 'upi' and utr ~ '^[A-Za-z0-9]{6,30}$') or (payment_method = 'cod' and utr is null)));
+drop policy if exists "admins may view book orders" on public.book_orders;
+create policy "admins may view book orders" on public.book_orders for select to authenticated
+  using (public.is_current_user_admin());
+drop policy if exists "admins may update book orders" on public.book_orders;
+create policy "admins may update book orders" on public.book_orders for update to authenticated
+  using (public.is_current_user_admin()) with check (public.is_current_user_admin());
 
 create or replace function public.is_current_user_admin()
 returns boolean language sql stable security definer set search_path = private, pg_temp
