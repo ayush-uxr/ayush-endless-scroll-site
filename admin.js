@@ -7,15 +7,10 @@ let session = null, allVisits = [], allReaders = [], activeTab = 'visitors';
 const sessionKey = 'endlessScroll.adminSession';
 function setMessage(el, text) { el.textContent = text; }
 function safeEmail(value) { return value.trim().toLowerCase(); }
-async function requestCode(email) {
-  const redirectTo = new URL('./admin.html', location.href).href;
-  const res = await fetch(`${auth}/otp?redirect_to=${encodeURIComponent(redirectTo)}`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, create_user: true }) });
-  if (!res.ok) throw new Error('No sign-in code could be sent. Use the approved Supabase account email.');
-}
-async function verifyCode(email, token) {
-  const res = await fetch(`${auth}/verify`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, token, type: 'email' }) });
+async function signInWithPassword(email, password) {
+  const res = await fetch(`${auth}/token?grant_type=password`, { method: 'POST', headers: keyHeaders, body: JSON.stringify({ email, password }) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) throw new Error('That code was not accepted. Check it and try again.');
+  if (!res.ok || !data.access_token) throw new Error('Email or password was not accepted. Check both and try again.');
   session = { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000 };
   localStorage.setItem(sessionKey, JSON.stringify(session));
 }
@@ -100,15 +95,12 @@ function signOut() {
   session = null; localStorage.removeItem(sessionKey); dashboard.hidden = true; loginPanel.hidden = false;
   document.querySelector('#logout').hidden = true; document.querySelector('#verify-code').hidden = true;
 }
-document.querySelector('#request-code').addEventListener('submit', async e => {
-  e.preventDefault(); setMessage(loginMessage, 'Sending a one-time code…');
-  try { await requestCode(safeEmail(document.querySelector('#admin-email').value)); document.querySelector('#verify-code').hidden = false; setMessage(loginMessage, 'Code sent to that email if it belongs to an approved Supabase account.'); }
+document.querySelector('#admin-login').addEventListener('submit', async e => {
+  e.preventDefault(); setMessage(loginMessage, 'Checking sign-in…');
+  const button = e.currentTarget.querySelector('button[type="submit"]'); button.disabled = true;
+  try { await signInWithPassword(safeEmail(document.querySelector('#admin-email').value), document.querySelector('#admin-password').value); await loadDashboard(); }
   catch (err) { setMessage(loginMessage, err.message); }
-});
-document.querySelector('#verify-code').addEventListener('submit', async e => {
-  e.preventDefault(); setMessage(loginMessage, 'Checking code…');
-  try { await verifyCode(safeEmail(document.querySelector('#admin-email').value), document.querySelector('#admin-code').value.trim()); await loadDashboard(); }
-  catch (err) { setMessage(loginMessage, err.message); }
+  finally { button.disabled = false; }
 });
 document.querySelector('#logout').addEventListener('click', signOut);
 document.querySelector('#filter-visitors').addEventListener('click', renderVisitors);
@@ -126,18 +118,8 @@ document.querySelector('#export-csv').addEventListener('click', () => {
   const blob = new Blob([[columns, ...rows].map(r => r.map(csvEscape).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `endless-scroll-${activeTab}.csv`; a.click(); URL.revokeObjectURL(a.href);
 });
-function acceptEmailLink() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  const accessToken = params.get('access_token'), refreshToken = params.get('refresh_token');
-  if (!accessToken || !refreshToken) return false;
-  const expiresAt = Number(params.get('expires_at')) * 1000 || Date.now() + Number(params.get('expires_in') || 3600) * 1000;
-  session = { access_token: accessToken, refresh_token: refreshToken, expires_at: expiresAt };
-  localStorage.setItem(sessionKey, JSON.stringify(session));
-  history.replaceState(null, '', `${location.pathname}${location.search}`);
-  return true;
-}
 try {
-  const fromEmailLink = acceptEmailLink();
-  if (!fromEmailLink) session = JSON.parse(localStorage.getItem(sessionKey) || 'null');
+  if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
+  session = JSON.parse(localStorage.getItem(sessionKey) || 'null');
   if (session) loadDashboard();
 } catch { signOut(); }
