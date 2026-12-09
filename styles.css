@@ -33,3 +33,19 @@
 .order-total{font-size:1.1rem;border-top:1px solid var(--line);padding-top:.8rem}
 .order-total span{font-size:.8rem;color:var(--muted)}
 @media(max-width:560px){.checkout-grid{grid-template-columns:1fr}}
+
+/* Mobile-safe PDF.js reader */
+#reader-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.reader-actions{display:flex;align-items:center;gap:8px}
+.reader-actions a{color:#fff;border:1px solid #b9afa5;padding:.5rem .65rem;font:10px var(--mono);white-space:nowrap}
+.pdf-pages{min-height:0;height:auto;overflow:auto;overscroll-behavior:contain;padding:16px 12px;background:#2c241f;scrollbar-gutter:stable}
+.pdf-page{width:min(100%,720px);aspect-ratio:var(--pdf-ratio,2/3);margin:0 auto 16px;background:#fff;box-shadow:0 3px 14px #100b0866;display:flex;align-items:flex-start;justify-content:center;overflow:hidden}
+.pdf-page canvas{display:block;max-width:100%;height:auto!important}
+.pdf-status{position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;color:#f5f0e8;font:12px var(--mono);background:#28211d;padding:14px 18px;border:1px solid #706053}
+.pdf-status[hidden],.pdf-error[hidden]{display:none}
+.pdf-spinner{width:18px;height:18px;border:2px solid #b9afa566;border-top-color:#f5f0e8;border-radius:50%;animation:pdf-spin .8s linear infinite}
+@keyframes pdf-spin{to{transform:rotate(360deg)}}
+.pdf-error{position:absolute;z-index:3;left:1rem;right:1rem;top:4.5rem;text-align:center;padding:16px;background:#fff8ef;color:#30251c;font-size:13px;box-shadow:0 6px 20px #100b0866}
+.pdf-error a{color:#612f23;text-decoration:underline;font-weight:700}
+#reader-viewer{background:#2c241f}
+@media(max-width:560px){.reader-viewer-head{height:auto;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:.65rem .75rem}.reader-actions{justify-content:space-between}.reader-actions a{flex:1;text-align:center;padding:.48rem .28rem;font-size:9px}.reader-viewer-head button{padding:.48rem .5rem;font-size:12px}.pdf-pages{padding:10px 8px}.pdf-page{margin-bottom:10px}}

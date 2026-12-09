@@ -71,6 +71,88 @@ const nameDialog = document.querySelector('#reader-name-dialog');
 const readerForm = document.querySelector('#reader-name-form');
 const viewer = document.querySelector('#reader-viewer');
 const errorBox = readerForm.querySelector('.form-error');
+const pdfUrl = new URL('the-endless-scroll.pdf', document.baseURI).href;
+const pdfPages = document.querySelector('#pdf-pages');
+const pdfStatus = document.querySelector('#pdf-status');
+const pdfStatusText = pdfStatus.querySelector('span:last-child');
+const pdfError = document.querySelector('#pdf-error');
+for (const link of document.querySelectorAll('#open-pdf, #download-pdf, #open-pdf-error, #download-pdf-error')) link.href = pdfUrl;
+if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.js', document.baseURI).href;
+let currentPdf = null, renderObserver = null, renderGeneration = 0;
+function showPdfError() {
+  pdfStatus.hidden = true;
+  pdfError.hidden = false;
+}
+async function renderBookPDF() {
+  const generation = ++renderGeneration;
+  pdfPages.replaceChildren(); pdfError.hidden = true; pdfStatus.hidden = false;
+  pdfStatusText.textContent = 'Loading the book…';
+  if (!window.pdfjsLib) { showPdfError(); return; }
+  try {
+    const loadingTask = window.pdfjsLib.getDocument({ url: pdfUrl, rangeChunkSize: 65536 });
+    loadingTask.onProgress = ({ loaded, total }) => {
+      if (generation !== renderGeneration || !total) return;
+      const percent = Math.min(99, Math.round(loaded / total * 100));
+      pdfStatusText.textContent = `Loading the book… ${percent}%`;
+    };
+    const pdf = await loadingTask.promise;
+    if (generation !== renderGeneration) { await pdf.destroy(); return; }
+    currentPdf = pdf;
+    const firstPage = await pdf.getPage(1);
+    const firstViewport = firstPage.getViewport({ scale: 1 });
+    pdfPages.style.setProperty('--pdf-ratio', `${firstViewport.width} / ${firstViewport.height}`);
+    pdfPages.setAttribute('aria-label', `${pdf.numPages} pages of The Endless Scroll`);
+    const pageNodes = [];
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = document.createElement('section');
+      page.className = 'pdf-page'; page.setAttribute('aria-label', `Page ${number} of ${pdf.numPages}`);
+      page.dataset.pageNumber = String(number);
+      pageNodes.push(page); pdfPages.append(page);
+    }
+    if (renderObserver) renderObserver.disconnect();
+    renderObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const node = entry.target;
+        if (entry.isIntersecting && !node.dataset.rendered && !node.dataset.rendering) {
+          node.dataset.rendering = 'true';
+          drawPdfPage(pdf, node, Number(node.dataset.pageNumber), generation);
+        } else if (!entry.isIntersecting && node.dataset.rendered) {
+          node.querySelector('canvas')?.remove();
+          delete node.dataset.rendered;
+        }
+      }
+    }, { root: pdfPages, rootMargin: '900px 0px', threshold: 0 });
+    pageNodes.forEach(node => renderObserver.observe(node));
+    pageNodes[0].dataset.rendering = 'true';
+    drawPdfPage(pdf, pageNodes[0], 1, generation);
+  } catch (error) {
+    console.error('PDF reader failed to load:', error);
+    showPdfError();
+  }
+}
+async function drawPdfPage(pdf, node, pageNumber, generation) {
+  try {
+    const page = await pdf.getPage(pageNumber);
+    if (generation !== renderGeneration || !viewer.open) return;
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(1.5, Math.max(.5, (pdfPages.clientWidth - 24) / base.width));
+    const viewport = page.getViewport({ scale });
+    node.style.aspectRatio = `${base.width} / ${base.height}`;
+    const canvas = document.createElement('canvas');
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    canvas.width = Math.ceil(viewport.width * dpr); canvas.height = Math.ceil(viewport.height * dpr);
+    canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
+    const context = canvas.getContext('2d', { alpha: false });
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    node.replaceChildren(canvas);
+    await page.render({ canvasContext: context, viewport }).promise;
+    if (generation === renderGeneration) { node.dataset.rendered = 'true'; delete node.dataset.rendering; }
+    if (pageNumber === 1 && generation === renderGeneration) pdfStatus.hidden = true;
+  } catch (error) {
+    delete node.dataset.rendering;
+    if (generation === renderGeneration) { console.error(`Could not render PDF page ${pageNumber}:`, error); showPdfError(); }
+  }
+}
 let activeSession = null, sessionStartedAt = 0, durationTimer = null;
 document.querySelector('#read-free').addEventListener('click', () => { errorBox.textContent = ''; nameDialog.showModal(); });
 document.querySelector('.dialog-close').addEventListener('click', () => nameDialog.close());
@@ -92,17 +174,20 @@ readerForm.addEventListener('submit', async event => {
     await insert('reader_sessions', { id: session, reader_name: name, book_title: 'The Endless Scroll: The Psychology of Scrolling' });
     activeSession = session; sessionStartedAt = Date.now();
     nameDialog.close();
-    document.querySelector('#book-pdf').src = 'the-endless-scroll.pdf#toolbar=1';
     viewer.showModal();
+    await renderBookPDF();
     durationTimer = setInterval(() => sendSessionUpdate(), 30000);
   } catch {
     errorBox.textContent = 'Could not save your reading session. Please try again in a moment.';
   }
 });
 function closeReader() {
-  if (!activeSession) return;
-  sendSessionUpdate(); clearInterval(durationTimer); activeSession = null;
-  document.querySelector('#book-pdf').src = 'about:blank'; viewer.close();
+  if (activeSession) { sendSessionUpdate(); clearInterval(durationTimer); activeSession = null; }
+  renderGeneration++;
+  renderObserver?.disconnect(); renderObserver = null;
+  if (currentPdf) { currentPdf.destroy().catch(() => {}); currentPdf = null; }
+  pdfPages.replaceChildren(); pdfError.hidden = true; pdfStatus.hidden = false; pdfStatusText.textContent = 'Loading the book…';
+  if (viewer.open) viewer.close();
 }
 document.querySelector('#close-reader').addEventListener('click', closeReader);
 viewer.addEventListener('close', () => { if (activeSession) closeReader(); });
